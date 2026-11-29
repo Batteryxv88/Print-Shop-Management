@@ -5,14 +5,16 @@ import { AdminMainComponent } from "../../../pages/AdminMainComponent";
 import VariablesEditor from "../../../widgets/VariablesEditor/ui/VariablesEditor";
 import StockModulesEditor from "../../../widgets/StockModulesEditor/ui/StockModulesEditor";
 import OptionalModulesEditor from "../../../widgets/OptionalModulesEditor/ui/OptionalModulesEditor";
+import ClearDatabase from "../../../widgets/ClearDatabase/ui/ClearDatabase";
 import { useIsMobile } from "../../../shared/lib/hooks/useBreakpoint";
 
-const SECTIONS = ["Редактор переменных", "Склады материалов", "Разделы"] as const;
+const SECTIONS = ["Редактор переменных", "Склады материалов", "Разделы", "Очистка данных"] as const;
 
 const sectionLabel = (id: string) => {
     if (id === "Редактор переменных") return "Принтеры";
     if (id === "Склады материалов") return "Склады";
     if (id === "Разделы") return "Разделы";
+    if (id === "Очистка данных") return "Данные";
     return "Пользователи";
 };
 
@@ -62,6 +64,7 @@ const AdminPage = () => {
                     {section === "Редактор переменных" && <VariablesEditor />}
                     {section === "Склады материалов" && <StockModulesEditor />}
                     {section === "Разделы" && <OptionalModulesEditor />}
+                    {section === "Очистка данных" && <ClearDatabase />}
                 </div>
             </div>
         </div>
