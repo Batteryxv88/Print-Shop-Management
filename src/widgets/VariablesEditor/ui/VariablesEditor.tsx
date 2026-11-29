@@ -15,6 +15,10 @@ import {
     PrinterOption,
 } from '../../../services/printers';
 import { resolvePrinterColors } from '../../../shared/lib/printers/tonerColors';
+import {
+    canonicalModel,
+    getUniqueModels,
+} from '../../../shared/lib/printers/printerUtils';
 import ExcelPartsUpload from './ExcelPartsUpload';
 import ColorConfigFields from './ColorConfigFields';
 import DeleteButton from '../../../shared/ui/DeleteButton/DeleteButton';
@@ -27,6 +31,25 @@ type ConfirmState =
     | { type: 'delete-option'; printer: Printer; optionId: string; model: string }
     | { type: 'replace' }
     | null;
+
+const apparatusWith = (count: number): string => {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    const word = mod10 === 1 && mod100 !== 11 ? 'аппаратом' : 'аппаратами';
+    return `${count} ${word}`;
+};
+
+const alreadyOnModel = (count: number): string => {
+    const mod10 = count % 10;
+    const mod100 = count % 100;
+    const word =
+        mod10 === 1 && mod100 !== 11
+            ? 'аппарат'
+            : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)
+              ? 'аппарата'
+              : 'аппаратов';
+    return `уже ${count} ${word}`;
+};
 
 const emptyForm: PrinterInput = {
     name: '',
@@ -63,7 +86,19 @@ const VariablesEditor = () => {
     const [optionDraft, setOptionDraft] = useState({ model: '', serialNumber: '' });
     const formRef = useRef<HTMLFormElement>(null);
     const formTitleRef = useRef<HTMLHeadingElement>(null);
+    const nameInputRef = useRef<HTMLInputElement>(null);
     const scrolledHighlight = useRef<string | null>(null);
+    const knownModels = getUniqueModels(printers);
+    const resolvedModel = canonicalModel(form.model, knownModels);
+    const sharesWarehouse =
+        Boolean(resolvedModel) && knownModels.includes(resolvedModel);
+    const sharedWith = sharesWarehouse
+        ? printers.filter(
+              (printer) =>
+                  (printer.model || '').trim() === resolvedModel &&
+                  printer.id !== editingId
+          ).length
+        : 0;
 
     useEffect(() => {
         dispatch(loadAppSettings());
@@ -139,7 +174,7 @@ const VariablesEditor = () => {
 
     const buildPayload = (): PrinterInput => ({
         name: form.name.trim(),
-        model: form.model.trim(),
+        model: canonicalModel(form.model, getUniqueModels(printers)),
         ip: form.ip?.trim() || '',
         serialNumber: form.serialNumber?.trim() || '',
         options: form.options || [],
@@ -152,6 +187,27 @@ const VariablesEditor = () => {
         setForm(emptyForm);
         setEditingId(null);
         setConfirm(null);
+    };
+
+    const applyExistingModel = (model: string) => {
+        const sibling = printers.find(
+            (printer) => (printer.model || '').trim() === model
+        );
+        setForm((prev) => ({
+            ...prev,
+            model,
+            ...(sibling
+                ? {
+                      colorMode: sibling.colorMode || 'color',
+                      colors: resolvePrinterColors(sibling),
+                      clickUnit: sibling.clickUnit,
+                  }
+                : {}),
+        }));
+        setError('');
+        if (!editingId && !form.name.trim()) {
+            window.setTimeout(() => nameInputRef.current?.focus(), 0);
+        }
     };
 
     const handleSubmit = async (e: FormEvent) => {
@@ -479,10 +535,40 @@ const VariablesEditor = () => {
                                 ? `Редактирование: ${editingName}`
                                 : 'Новый принтер'}
                         </h3>
+                        {knownModels.length > 0 && (
+                            <div className={cls.modelPicks}>
+                                {knownModels.map((model) => {
+                                    const count = printers.filter(
+                                        (printer) =>
+                                            (printer.model || '').trim() ===
+                                            model
+                                    ).length;
+                                    const active = resolvedModel === model;
+                                    return (
+                                        <button
+                                            key={model}
+                                            type="button"
+                                            className={`${cls.modelPick} ${
+                                                active ? cls.modelPickActive : ''
+                                            }`}
+                                            onClick={() =>
+                                                applyExistingModel(model)
+                                            }
+                                        >
+                                            Ещё один · {model}
+                                            <span className={cls.modelPickCount}>
+                                                {alreadyOnModel(count)}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                         <div className={cls.formRow}>
                             <label className={cls.label}>
                                 Имя *
                                 <input
+                                    ref={nameInputRef}
                                     className={cls.input}
                                     value={form.name}
                                     onChange={(e) =>
@@ -501,6 +587,7 @@ const VariablesEditor = () => {
                                 <input
                                     className={cls.input}
                                     value={form.model}
+                                    list="printer-model-options"
                                     onChange={(e) =>
                                         setForm((prev) => ({
                                             ...prev,
@@ -510,6 +597,20 @@ const VariablesEditor = () => {
                                     placeholder="например AccurioPress C3070"
                                     required
                                 />
+                                <datalist id="printer-model-options">
+                                    {knownModels.map((model) => (
+                                        <option key={model} value={model} />
+                                    ))}
+                                </datalist>
+                                {form.model.trim() ? (
+                                    <p className={cls.fieldHint}>
+                                        {sharesWarehouse && sharedWith > 0
+                                            ? `Склад общий с ${apparatusWith(sharedWith)}. Замены и FIFO останутся на этом имени.`
+                                            : sharesWarehouse
+                                              ? 'Склад этой модели уже есть. Замены и FIFO останутся на этом имени.'
+                                              : 'Будет новый склад этой модели.'}
+                                    </p>
+                                ) : null}
                             </label>
                             <label className={cls.label}>
                                 Серийный номер

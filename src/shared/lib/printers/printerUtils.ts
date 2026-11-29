@@ -12,6 +12,21 @@ export const getUniqueModels = (printers: Printer[]): string[] => {
     return models;
 };
 
+/**
+ * Строка модели для сохранения.
+ * Совпадение с уже заведённой моделью без учёта регистра
+ * возвращает хранимую строку, чтобы склад не задвоился.
+ */
+export const canonicalModel = (input: string, knownModels: string[]): string => {
+    const trimmed = (input || '').trim();
+    if (!trimmed) return '';
+    const folded = trimmed.toLocaleLowerCase('ru');
+    const match = knownModels.find(
+        (model) => (model || '').trim().toLocaleLowerCase('ru') === folded
+    );
+    return match ? match.trim() : trimmed;
+};
+
 /** Модель принтера по его имени (machine key) */
 export const getModelByPrinterName = (
     printers: Printer[],
